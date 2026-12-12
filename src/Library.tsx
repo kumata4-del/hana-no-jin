@@ -7,6 +7,7 @@ import {
   deckError,
   deckStats,
   factions,
+  isGuardian,
   recommend,
   seasons,
   skills,
@@ -57,7 +58,9 @@ export function Library({ book, p, setP, go }: Props) {
     )
     .sort(
       (a, b) =>
+        Number(p.owned.includes(b.id)) - Number(p.owned.includes(a.id)) ||
         Number(a.group === 'neutral') - Number(b.group === 'neutral') ||
+        Number(b.skill === '風') - Number(a.skill === '風') ||
         Number(b.rare) - Number(a.rare) ||
         a.id - b.id
     )
@@ -132,7 +135,15 @@ export function Library({ book, p, setP, go }: Props) {
                     )}
                     {book && (
                       <span className="copies">
-                        {locked ? <LockKeyhole /> : c.rare ? '希少' : group(c.group)}
+                        {locked ? (
+                          <LockKeyhole />
+                        ) : isGuardian(id) ? (
+                          '四神'
+                        ) : c.rare ? (
+                          '希少'
+                        ) : (
+                          group(c.group)
+                        )}
                       </span>
                     )}
                   </button>
@@ -242,6 +253,15 @@ export function Library({ book, p, setP, go }: Props) {
                 )
               }
             />
+          ) : isGuardian(preview) ? (
+            <>
+              <LockKeyhole />
+              <h3>四神札・{cards[preview].name}</h3>
+              <p>
+                「四季巡り」で{group(cards[preview].group)}
+                の陣を使い、春夏秋冬すべての相手に勝つと手に入ります。
+              </p>
+            </>
           ) : (
             <>
               <LockKeyhole />

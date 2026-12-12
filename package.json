@@ -9,6 +9,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "check:play": "node tests/play.mjs",
+    "check:music": "node tests/music.mjs",
     "standalone": "node scripts/standalone.mjs",
     "models": "node scripts/pack-models.mjs",
     "check:models": "node tests/models.mjs"

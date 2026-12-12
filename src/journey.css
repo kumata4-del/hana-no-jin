@@ -1,0 +1,245 @@
+.page.journey {
+  gap: clamp(12px, 2.1vh, 26px);
+  text-align: center;
+  font-size: clamp(14px, min(1.3vw, 2.2vh), 22px);
+}
+.journey > p,
+.stamp-hint {
+  text-wrap: balance;
+  text-shadow: 0 1px 3px #fff5da;
+}
+.journey .tabs button {
+  padding-inline: 1.1em;
+}
+.routes {
+  display: grid;
+  width: min(88vw, 139vh, 1400px);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.6vw;
+  margin: auto 0 0;
+}
+.route,
+.title-list button {
+  border: 1px solid #785025;
+  outline: 1px solid #ba914f;
+  outline-offset: -5px;
+  box-shadow: 0 5px 12px #38180230;
+}
+.route {
+  padding: 9px;
+}
+.guardian {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: min(38vh, 25vw, 420px);
+  overflow: hidden;
+  color: #fff3ca;
+  border: 2px solid #241506;
+}
+.guardian img,
+.guardian:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 34%;
+  transition: transform 0.4s;
+}
+.guardian:hover img {
+  transform: scale(1.06);
+}
+.guardian:after {
+  content: '';
+  background: linear-gradient(transparent 56%, #08101c33 66%, #08101cf5);
+}
+.guardian span,
+.guardian strong,
+.guardian svg,
+.guardian b {
+  position: absolute;
+  z-index: 1;
+}
+.guardian span {
+  font-size: 0.94em;
+  top: 0;
+  left: 7%;
+  background: var(--c);
+  writing-mode: vertical-rl;
+  letter-spacing: 0.14em;
+  font-weight: 850;
+  padding: 0.7em 0.24em;
+  border: 1px solid #e7c67c;
+  border-top: 0;
+  box-shadow: 0 2px 8px #0006;
+}
+.guardian strong {
+  bottom: 4%;
+  left: 0;
+  width: 100%;
+  font-size: 1.75em;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  text-shadow: 0 2px 4px #120c08;
+}
+.guardian svg {
+  bottom: 8%;
+  right: 6%;
+  width: 1.1em;
+}
+.guardian b,
+.earned-stamp b {
+  background: #ac2b16;
+  color: #fff3ce;
+  font-weight: 900;
+  border: 3px double #fff3ce;
+  padding: 0.2em 0.35em;
+  transform: rotate(-8deg);
+  display: inline-block;
+}
+.guardian b {
+  right: 5%;
+  top: 6%;
+}
+.stamp-row {
+  display: flex;
+  justify-content: space-evenly;
+  margin: 0.85em 0 0.5em;
+}
+.stamp-row button {
+  width: 22%;
+  max-width: 2.55em;
+  aspect-ratio: 1;
+  border: 1px dashed #95682d;
+  font-size: 1.12em;
+  font-weight: 850;
+  border-radius: 50%;
+  color: #6a4c30;
+}
+.stamp-row button:hover {
+  background-color: #ead4a6;
+  transform: translateY(-3px);
+}
+.stamp-row .stamped {
+  color: var(--red);
+  border: 4px double currentColor;
+  transform: rotate(-10deg);
+}
+.stamp-hint b {
+  color: var(--red);
+}
+.journey-record {
+  margin: auto 0 1vh;
+  display: flex;
+  align-items: center;
+  gap: 1.6em;
+  background: #fff1d4e3;
+  border-block: 1px solid var(--line);
+  padding: 0.55em 1.8em;
+  font-size: 0.95em;
+}
+.journey-record b {
+  color: #922c13;
+  font:
+    bold 1.25em Georgia,
+    serif;
+  margin-left: 0.28em;
+}
+.title-list {
+  display: grid;
+  margin-top: auto;
+  gap: 0.8em;
+  grid-template-columns: 1fr 1fr;
+  text-align: left;
+  width: min(100%, 47em);
+}
+.title-list button {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  text-align: left;
+  padding: 0.92em 1.2em;
+}
+.title-list svg {
+  color: #97601a;
+}
+.title-list small {
+  display: block;
+  margin-top: 0.2em;
+}
+.title-list button:disabled {
+  opacity: 1;
+  color: #645744;
+  background-color: #f1e4cddd;
+}
+.title-list button[aria-pressed='true'],
+.title-list button:enabled:hover {
+  outline-color: var(--red);
+  background-color: #ffe3aa;
+}
+.title-list button[aria-pressed='true'] svg:last-child {
+  margin-left: auto;
+  color: var(--red);
+}
+@media (max-aspect-ratio: 1/1) {
+  .page.journey {
+    gap: 1.45dvh;
+  }
+  .routes {
+    width: min(92vw, 62dvh);
+    grid-template-columns: 1fr 1fr;
+    gap: 1.6dvh;
+  }
+  .guardian {
+    height: min(20dvh, 46vw);
+  }
+  .guardian strong {
+    font-size: 1.4em;
+  }
+  .route {
+    padding: 7px;
+  }
+  .stamp-row {
+    margin: 0.5em 0 0.27em;
+  }
+  .journey-record {
+    gap: 0.95em;
+    font-size: 0.88em;
+    padding: 0.68em;
+  }
+  .title-list {
+    gap: 0.65em;
+  }
+  .title-list button {
+    padding: 1.05em 0.85em;
+    gap: 0.45em;
+  }
+  .title-list svg {
+    width: 1em;
+  }
+  .title-list button[aria-pressed='true'] svg:first-child {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .journey-record {
+    gap: 0.6em;
+    font-size: 0.78em;
+  }
+  .journey .tabs button {
+    padding-inline: 0.62em;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .routes {
+    width: 95vw;
+  }
+  .guardian {
+    height: 36vh;
+  }
+  .page.journey {
+    font-size: 12px;
+    gap: 1.6vh;
+  }
+}

@@ -12,17 +12,30 @@ import {
   GalleryVerticalEnd,
   RotateCcw,
   Check,
+  Stamp,
 } from 'lucide-react'
 import { assetUrl } from './assets'
-import { art, cards, factions, fresh, loadProfile, prize, saveKey, seasons, type Season } from './cards'
+import {
+  art,
+  cards,
+  factions,
+  fresh,
+  loadProfile,
+  saveKey,
+  seasons,
+  type Season,
+  type Profile,
+} from './cards'
+import { finishMatch, type Report } from './progress'
 import { newGame, type Game } from './game'
 import { Action, Fan, Modal, Mon, Rules, vars } from './ui'
 import { Library } from './Library'
-import { setMute, sound, unlock } from './sound'
+import { Journey } from './Journey'
+import { configureAudio, sound, syncMusic, unlock } from './sound'
 import '@fontsource-variable/noto-serif-jp'
 import './style.css'
 const Battle = lazy(() => import('./Battle'))
-type Page = 'home' | 'select' | 'deck' | 'book' | 'play'
+type Page = 'home' | 'select' | 'deck' | 'book' | 'play' | 'journey'
 function randomRival(s: Season) {
   return seasons.filter((v) => v !== s)[Math.floor(Math.random() * 3)]
 }
@@ -43,17 +56,7 @@ function Petals() {
     </div>
   )
 }
-function Home({
-  go,
-  wins,
-  losses,
-  owned,
-}: {
-  go: (s: Page) => void
-  wins: number
-  losses: number
-  owned: number
-}) {
+function Home({ go, p }: { go: (s: Page) => void; p: Profile }) {
   return (
     <main className="home">
       <div className="showcase" aria-hidden="true">
@@ -74,7 +77,7 @@ function Home({
         <div className="brand">
           <div className="kicker">
             <i />
-            花札・四季合戦
+            {p.title || '花札・四季合戦'}
             <i />
           </div>
           <h1>
@@ -95,14 +98,17 @@ function Home({
           <Action icon={<BookOpen />} onClick={() => go('book')}>
             札図鑑
           </Action>
+          <Action icon={<Stamp />} onClick={() => go('journey')}>
+            四季巡り
+          </Action>
         </nav>
         <div className="record">
           <span>
-            <Trophy /> {wins} 勝 {losses} 敗
+            <Trophy /> {p.wins} 勝 {p.losses} 敗
           </span>
           <i />
           <span>
-            <GalleryVerticalEnd /> {owned} / {cards.length}
+            <GalleryVerticalEnd /> {p.owned.length} / {cards.length}
           </span>
         </div>
       </div>
@@ -116,6 +122,7 @@ function Selection({
   rival,
   start,
   length,
+  stamps,
 }: {
   s: Season
   r: Season
@@ -123,6 +130,7 @@ function Selection({
   rival: (s: Season) => void
   start: () => void
   length: number
+  stamps: Season[]
 }) {
   return (
     <main className="selection page">
@@ -169,6 +177,11 @@ function Selection({
             style={vars({ '--c': factions[t].color })}
           >
             {factions[t].name}
+            {stamps.includes(t) && (
+              <i title="勝利済み">
+                <Check />
+              </i>
+            )}
           </button>
         ))}
       </div>
@@ -176,7 +189,7 @@ function Selection({
         対局へ
       </Action>
       <small>
-        {factions[s].name}のデッキ　{length}枚
+        {factions[s].name}のデッキ　{length}枚　勝印 {stamps.length} / 4
       </small>
     </main>
   )
@@ -187,11 +200,14 @@ function App() {
   const [r, setR] = useState(() => randomRival(p.season))
   const [panel, open] = useState<'rules' | 'settings' | 'reset' | 'leave' | null>(null)
   const [game, setGame] = useState<Game | null>(null)
-  const [rewards, setRewards] = useState<number[]>([])
+  const [report, setReport] = useState<Report | null>(null)
   const [error, setError] = useState(false)
   const [serial, restart] = useState(0)
+  const playing = page === 'play'
   useEffect(() => {
-    setMute(p.mute)
+    configureAudio(p, playing)
+  }, [p.mute, p.musicVolume, p.effects, playing])
+  useEffect(() => {
     try {
       localStorage.setItem(saveKey, JSON.stringify(p))
     } catch {
@@ -206,30 +222,26 @@ function App() {
     window.addEventListener('pointerdown', activate)
     window.addEventListener('keydown', activate)
     window.addEventListener('click', click, true)
+    document.addEventListener('visibilitychange', syncMusic)
     return () => {
       window.removeEventListener('pointerdown', activate)
       window.removeEventListener('keydown', activate)
       window.removeEventListener('click', click, true)
+      document.removeEventListener('visibilitychange', syncMusic)
     }
   }, [])
   const start = () => {
     setGame(newGame(p.season, r, p.decks[p.season]))
-    setRewards([])
+    setReport(null)
     restart((n) => n + 1)
     go('play')
     sound('drum')
   }
   function update(g: Game) {
     if (g.phase === 'over' && game?.phase !== 'over') {
-      const won = g.outcome === 0 ? prize(p.owned, r) : []
-      setRewards(won)
-      setP((prev) => ({
-        ...prev,
-        owned: prev.owned.concat(won),
-        wins: prev.wins + Number(g.outcome === 0),
-        losses: prev.losses + Number(g.outcome === 1),
-        draws: prev.draws + Number(g.outcome === 'tie'),
-      }))
+      const result = finishMatch(p, g)
+      setReport(result.report)
+      setP(result.profile)
     }
     setGame(g)
   }
@@ -238,13 +250,13 @@ function App() {
     go('home')
     open(null)
   }
-  const playing = page === 'play'
   const close = () => open(null)
   const toggle = () => {
-    setMute(!p.mute)
+    const next = { ...p, mute: !p.mute }
+    configureAudio(next, playing)
     unlock()
     sound('turn')
-    setP({ ...p, mute: !p.mute })
+    setP(next)
   }
   return (
     <div className={'app ' + page}>
@@ -277,7 +289,18 @@ function App() {
           </button>
         </div>
       </header>
-      {page === 'home' && <Home go={go} wins={p.wins} losses={p.losses} owned={p.owned.length} />}
+      {page === 'home' && <Home go={go} p={p} />}
+      {page === 'journey' && (
+        <Journey
+          p={p}
+          equip={(title) => setP({ ...p, title })}
+          challenge={(season, opponent) => {
+            setP({ ...p, season })
+            setR(opponent)
+            go('select')
+          }}
+        />
+      )}
       {page === 'select' && (
         <Selection
           s={p.season}
@@ -286,6 +309,7 @@ function App() {
           rival={setR}
           start={start}
           length={p.decks[p.season].length}
+          stamps={p.stamps[p.season]}
         />
       )}
       {(page === 'deck' || page === 'book') && <Library book={page === 'book'} p={p} setP={setP} go={go} />}
@@ -302,7 +326,7 @@ function App() {
             key={serial}
             game={game}
             update={update}
-            rewards={rewards}
+            report={report}
             rematch={start}
             go={go}
             paused={!!panel}
@@ -313,7 +337,7 @@ function App() {
       {panel === 'settings' && (
         <Modal title="設定" onClose={close}>
           <div className="setting">
-            <b>効果音</b>
+            <b>全体の音</b>
             <button className="pill" onClick={toggle}>
               {p.mute ? (
                 <>
@@ -326,6 +350,29 @@ function App() {
                   オン
                 </>
               )}
+            </button>
+          </div>
+          <label className="setting music">
+            <b>BGM音量</b>
+            <input
+              type="range"
+              aria-label="BGM音量"
+              min="0"
+              max="100"
+              step="5"
+              value={p.musicVolume}
+              onChange={(e) => setP({ ...p, musicVolume: e.target.valueAsNumber })}
+            />
+            <output>{p.musicVolume ? p.musicVolume + '%' : 'オフ'}</output>
+          </label>
+          <div className="setting">
+            <b>効果音</b>
+            <button
+              className="pill"
+              aria-pressed={p.effects}
+              onClick={() => setP({ ...p, effects: !p.effects })}
+            >
+              {p.effects ? 'オン' : 'オフ'}
             </button>
           </div>
           <div className="setting">
@@ -353,11 +400,11 @@ function App() {
       )}
       {panel === 'reset' && (
         <Modal title="進捗をリセット" onClose={close}>
-          <p>獲得した札・デッキ・戦績を初期状態に戻します。元には戻せません。</p>
+          <p>獲得した札・デッキ・戦績・勝印・称号を初期状態に戻します。元には戻せません。</p>
           <Action
             red
             onClick={() => {
-              setP(fresh())
+              setP({ ...fresh(), mute: p.mute, musicVolume: p.musicVolume, effects: p.effects })
               home()
             }}
           >

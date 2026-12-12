@@ -1,6 +1,19 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { cards, seasons, fresh, prize, recommend, starters, deckError, type Season } from '../src/cards.ts'
+import {
+  cards,
+  seasons,
+  fresh,
+  prize,
+  recommend,
+  starters,
+  deckError,
+  guardians,
+  isGuardian,
+  restoreProfile,
+  type Season,
+} from '../src/cards.ts'
+import { finishMatch, stampCount, titles } from '../src/progress.ts'
 import {
   newGame,
   deal,
@@ -32,6 +45,8 @@ test('18-card starters, legal recommendations even with every rare card, limits'
     assert.equal(starters[s].length, 18)
     assert.equal(deckError(starters[s], s, fresh().owned), '')
     assert.equal(deckError(recommend(s, owned), s, owned), '')
+    assert.ok(recommend(s, owned).includes(guardians[s]))
+    assert.equal(starters[s].filter((id) => cards[id].skill === '風').length, 1)
   }
   assert.match(deckError(starters.spring.slice(1), 'spring', owned), /18/)
   assert.match(deckError([...starters.spring, 22, 24, 23], 'spring', owned), /6/)
@@ -149,16 +164,103 @@ test('CPU plays a spy early, passes with a lead, concedes large gaps, finds weat
   p.地.units = []
   assert.equal(cpuMove(g).uid, 1)
 })
-test('rewards never duplicate, prefer opponent faction, stop when complete', () => {
+test('rewards never duplicate, prefer opponent faction, skip guardians and stop when complete', () => {
   const owned = fresh().owned
-  while (owned.length < cards.length) {
+  while (owned.length < cards.length - seasons.length) {
     const next = prize(owned, 'spring')
     assert.ok(next.length >= 1 && next.length <= 2)
-    if (!owned.includes(30) || !owned.includes(31)) assert.equal(cards[next[0]].group, 'spring')
+    assert.ok(!next.some(isGuardian))
+    if ([30, 31, 46].some((id) => !owned.includes(id))) assert.equal(cards[next[0]].group, 'spring')
     owned.push(...next)
     assert.equal(new Set(owned).size, owned.length)
   }
   assert.deepEqual(prize(owned, 'summer'), [])
+})
+test('wind chooses one lane, counts as a unit, follows weather and can be redeployed', () => {
+  let g = table()
+  g.players[0].hand = units(42, 26)
+  g.players[1].passed = true
+  g.weather.天 = true
+  assert.deepEqual(
+    moves(g)
+      .filter((m) => m.uid === 0)
+      .map((m) => m.row),
+    ['地', '天']
+  )
+  assert.equal(use(g, 42), g)
+  assert.equal(score(use(g, 42, { row: '天' }), 0), 1)
+  g = play(g, leader)
+  g = use(g, 42, { row: '地' })
+  assert.equal(subtotal(g, 0, '地'), 7)
+  assert.match(g.last!.label, /桜に揚羽（地）/)
+  g = use(g, 26, { row: '地', target: 0 })
+  assert.equal(score(g, 0), 0)
+  assert.equal(subtotal(use(g, 42, { row: '天' }), 0, '天'), 1)
+  g = table()
+  g.turn = 1
+  g.players[1].hand = units(43)
+  g.weather.地 = true
+  assert.deepEqual(cpuMove(g), { kind: 'card', uid: 0, row: '天' })
+})
+test('old profiles retain all four decks, owned rares, stats and mute, adding the four wind cards once', () => {
+  const old = {
+    owned: [...fresh().owned.filter((id) => id < 42), 31],
+    decks: structuredClone(starters),
+    wins: 12,
+    losses: 3,
+    draws: 1,
+    season: 'autumn',
+    mute: true,
+  }
+  for (const s of seasons)
+    old.decks[s] = old.decks[s].map((id) => (id >= 42 ? (s === 'summer' || s === 'autumn' ? 39 : 41) : id))
+  old.decks.spring.push(31)
+  const restored = restoreProfile(JSON.parse(JSON.stringify(old)))
+  assert.equal(cards.length, 54)
+  assert.deepEqual(restored, { ...fresh(), ...old, owned: [...old.owned, 42, 43, 44, 45] })
+  assert.deepEqual(restoreProfile(restored), restored)
+  assert.ok(titles(restored)[0].earned)
+})
+test('all sixteen wins unlock exactly four guardians, repeating a win does not grant another stamp', () => {
+  let p = fresh()
+  for (const s of seasons) {
+    for (const t of seasons) {
+      const g = newGame(s, t, p.decks[s])
+      g.phase = 'over'
+      g.outcome = 0
+      g.bestScore = 55
+      const first = finishMatch(p, g)
+      assert.ok(first.report.newStamp)
+      assert.equal(first.report.rewards.includes(guardians[s]), t === 'winter')
+      const again = finishMatch(first.profile, g)
+      assert.equal(again.report.newStamp, false)
+      assert.ok(!again.report.rewards.some(isGuardian))
+      assert.equal(again.report.stamps, first.report.stamps)
+      p = again.profile
+    }
+  }
+  assert.equal(stampCount(p), 16)
+  assert.equal(new Set(p.owned).size, cards.length)
+  assert.equal(p.owned.length, cards.length)
+  assert.ok(titles(p).every((t) => t.earned))
+  assert.equal(p.bestStreak, 32)
+  assert.equal(p.bestScore, 55)
+})
+test('loss or draw breaks the streak, keeps the record and awards neither stamp nor cards', () => {
+  const p = { ...fresh(), streak: 3, bestStreak: 3 }
+  const g = table()
+  assert.throws(() => finishMatch(p, g))
+  for (const result of [1, 'tie'] as const) {
+    g.phase = 'over'
+    g.outcome = result
+    const { profile, report } = finishMatch(p, g)
+    assert.deepEqual(report.rewards, [])
+    assert.equal(stampCount(profile), 0)
+    assert.equal(profile.streak, 0)
+    assert.equal(profile.bestStreak, 3)
+    assert.equal(profile.losses, Number(result === 1))
+    assert.equal(profile.draws, Number(result === 'tie'))
+  }
 })
 test('all 16 matchups terminate and keep unique pieces', () => {
   for (const s of seasons)

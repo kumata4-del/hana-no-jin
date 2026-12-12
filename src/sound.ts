@@ -1,12 +1,63 @@
+import { assetUrl } from './assets'
+import type { Profile } from './cards'
+
 let context: AudioContext | undefined
 let muted = false
-export function setMute(v: boolean) {
-  muted = v
+let effects = true
+let volume = 0
+type Track = 'menu' | 'battle'
+let current: Track = 'menu'
+type Player = { audio: HTMLAudioElement; gain: GainNode; pauseTimer?: number }
+const players = new Map<Track, Player>()
+
+export function configureAudio(p: Profile, playing: boolean) {
+  muted = p.mute
+  effects = p.effects
+  volume = p.musicVolume / 100
+  current = playing ? 'battle' : 'menu'
+  syncMusic()
+}
+
+// Keep the position of each track. Route music through Web Audio so volume
+// and fades also work on mobile browsers with a read-only media volume.
+export function syncMusic() {
+  if (!context) return
+  const audible = !muted && volume > 0 && !document.hidden
+  if (audible && !players.has(current)) {
+    const audio = new Audio(assetUrl('/assets/music/' + current + '.mp3'))
+    audio.loop = true
+    const gain = context.createGain()
+    gain.gain.value = 0
+    context.createMediaElementSource(audio).connect(gain).connect(context.destination)
+    players.set(current, { audio, gain })
+  }
+  for (const [track, player] of players) {
+    const { audio, gain } = player
+    const active = audible && current === track
+    clearTimeout(player.pauseTimer)
+    const level = gain.gain
+    const now = context.currentTime
+    level.cancelScheduledValues(now)
+    if (active) {
+      level.setTargetAtTime(volume, now, audio.paused ? 0.22 : 0.04)
+      if (audio.paused)
+        void audio.play().catch(() => {
+          /* retry on the next gesture */
+        })
+    } else if (audible && !audio.paused) {
+      level.setTargetAtTime(0, now, 0.1)
+      player.pauseTimer = window.setTimeout(() => audio.pause(), 550)
+    } else {
+      level.setValueAtTime(0, now)
+      audio.pause()
+    }
+  }
 }
 export function unlock() {
   if (muted || !window.AudioContext) return
   context ??= new AudioContext()
   if (context.state === 'suspended') void context.resume()
+  if (volume > 0 && players.get(current)?.audio.paused !== false) syncMusic()
 }
 function tone(hz: number, length: number, gain: number, delay = 0, end = hz) {
   const ctx = context!,
@@ -29,7 +80,7 @@ function pluck(hz: number, t = 0) {
   tone(hz * 5.06, 0.17, 0.011, t)
 }
 export function sound(type: 'tick' | 'card' | 'drum' | 'win' | 'turn' | 'pass' | 'flip') {
-  if (muted || !context) return
+  if (muted || !effects || !context) return
   const ctx = context
   if (type === 'tick') {
     tone(940, 0.065, 0.038)

@@ -1,4 +1,14 @@
-import { cards, rows, factions, starters, shuffle, type Row, type Season, type Skill } from './cards.ts'
+import {
+  cards,
+  rows,
+  factions,
+  starters,
+  shuffle,
+  isGuardian,
+  type Row,
+  type Season,
+  type Skill,
+} from './cards.ts'
 
 export type Side = 0 | 1
 export type Piece = { id: number; uid: number }
@@ -21,6 +31,7 @@ export type Game = {
   peek: Piece[]
   last?: { move: Move; side: Side; id?: number; label: string }
   sequence: number
+  bestScore: number
 }
 export const who = ['あなた', '相手']
 export const kan = ['', '一', '二', '三']
@@ -28,8 +39,8 @@ export const rival = (side: Side): Side => (side === 0 ? 1 : 0)
 export const weatherName = (row: Row) => (row === '地' ? '大雪' : '五月雨')
 export function newGame(s: Season, cpu: Season, deck: number[]): Game {
   const opp = starters[cpu].slice()
-  opp[opp.indexOf(38)] =
-    30 + (['spring', 'summer', 'autumn', 'winter'].indexOf(cpu) * 2 + Math.floor(Math.random() * 2))
+  const rares = cards.filter((c) => c.group === cpu && c.rare && !isGuardian(c.id))
+  opp[opp.indexOf(38)] = rares[Math.floor(Math.random() * rares.length)].id
   return {
     players: [player(s, deck, 0), player(cpu, opp, 1)],
     turn: 0,
@@ -41,6 +52,7 @@ export function newGame(s: Season, cpu: Season, deck: number[]): Game {
     log: [],
     peek: [],
     sequence: 0,
+    bestScore: 0,
   }
 }
 function exchange(p: Player, uids: number[]) {
@@ -88,7 +100,7 @@ export function moves(g: Game) {
     if (skill === '替') {
       for (const row of rows)
         for (const unit of p[row].units.filter(recoverable)) list.push({ ...base, row, target: unit.uid })
-    } else if (skill === '酒') {
+    } else if (skill === '酒' || skill === '風') {
       for (const row of rows) list.push({ ...base, row })
     } else list.push(base)
   }
@@ -103,6 +115,7 @@ function finishRound(g: Game) {
   const a = score(g, 0),
     b = score(g, 1)
   const [p, q] = g.players
+  g.bestScore = Math.max(g.bestScore, a)
   if (a >= b) p.wins++
   if (b >= a) q.wins++
   g.roundWinner = a === b ? 'tie' : a > b ? 0 : 1
@@ -204,14 +217,17 @@ function apply(game: Game, m: Move, simulate = false) {
       case '晴':
         g.weather = { 地: false, 天: false }
         break
-      case '客':
-        q[c.row!].units.push(unit)
-        draw(p, 2)
-        label += '・客'
-        break
-      default:
-        p[c.row!].units.push(unit)
-        label += '（' + c.row + '）'
+      default: {
+        const row = c.row === '両' ? r : c.row!
+        if (c.skill === '客') {
+          q[row].units.push(unit)
+          draw(p, 2)
+          label += '・客'
+        } else {
+          p[row].units.push(unit)
+          label += '（' + row + '）'
+        }
+      }
     }
   }
   g.sequence++

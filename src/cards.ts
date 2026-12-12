@@ -46,6 +46,7 @@ export const skills = {
   通常: '記された列に出し、戦力を加える。',
   光: '不動。天候・強化・替わり身の影響を受けない。',
   役: '結束。同じ列に同名の札が2枚以上あれば、それぞれの基礎戦力が2倍。',
+  風: '地か天を選んで出す。その列の天候と強化が効く。',
   客: '相手の列に置き、自分の山札から2枚引く。回収不可。',
   替: '替わり身。自分の場から光・客以外の札を1枚手札に戻す。',
   酒: '花見酒。自分の選んだ列の通常札を、この局の間すべて＋2。',
@@ -58,13 +59,13 @@ export type Card = {
   id: number
   name: string
   group: Group
-  row?: Row
+  row?: Row | '両'
   power: number
   skill: Skill
   rare: boolean
   limit: number
 }
-type Spec = [string, Group, Row?, number?, Skill?]
+type Spec = [string, Group, Card['row']?, number?, Skill?]
 const specs: Spec[] = [
   ['松に鶴', 'neutral', '天', 8, '光'],
   ['桜に幕', 'spring', '地', 8, '光'],
@@ -108,7 +109,21 @@ const specs: Spec[] = [
   ['日の丸扇', 'neutral', '天', 5],
   ['宵提灯', 'neutral', '天', 4, '役'],
   ['千年亀', 'neutral', '地', 5],
+  ['桜に揚羽', 'spring', '両', 5, '風'],
+  ['金魚風鈴', 'summer', '両', 5, '風'],
+  ['赤とんぼ', 'autumn', '両', 5, '風'],
+  ['雪の妖精', 'winter', '両', 5, '風'],
+  ['白木蓮', 'spring', '地', 5, '役'],
+  ['蓮に蛙', 'summer', '地', 3, '客'],
+  ['竹に名月', 'autumn', '天', 7],
+  ['雪に双鶴', 'winter', '天', 5, '役'],
+  ['青龍', 'spring', '両', 8, '風'],
+  ['朱雀', 'summer', '両', 8, '風'],
+  ['白虎', 'autumn', '両', 8, '風'],
+  ['玄武', 'winter', '両', 8, '風'],
 ]
+export const guardians: Record<Season, number> = { spring: 50, summer: 51, autumn: 52, winter: 53 }
+export const isGuardian = (id: number) => Object.values(guardians).includes(id)
 export const cards: Card[] = specs.map(([name, group, row, power = 0, skill = '通常'], id) => ({
   name,
   id,
@@ -116,16 +131,20 @@ export const cards: Card[] = specs.map(([name, group, row, power = 0, skill = '�
   group,
   power,
   skill,
-  rare: id === 4 || (id >= 28 && id <= 37),
+  rare: id === 4 || (id >= 28 && id <= 37) || (id >= 46 && id <= 49) || isGuardian(id),
   limit:
-    skill === '光' || skill === '客' || id === 28 || id === 32 || id === 37 ? 1 : skill === '役' ? 3 : 2,
+    skill === '光' || skill === '客' || isGuardian(id) || [28, 32, 37, 48].includes(id)
+      ? 1
+      : skill === '役'
+        ? 3
+        : 2,
 }))
 export const art = (id: number) => assetUrl('/assets/art/' + id + '.webp')
 export const starters: Record<Season, number[]> = {
-  spring: [1, 6, 6, 7, 7, 8, 8, 8, 9, 9, 0, 27, 38, 41, 22, 24, 25, 26],
-  summer: [12, 5, 10, 10, 11, 11, 11, 13, 13, 13, 0, 27, 38, 39, 23, 24, 25, 26],
-  autumn: [2, 3, 3, 14, 14, 15, 15, 16, 16, 17, 0, 27, 38, 39, 22, 24, 25, 26],
-  winter: [18, 19, 19, 20, 20, 20, 21, 0, 27, 38, 39, 40, 40, 41, 22, 23, 24, 25],
+  spring: [1, 6, 6, 7, 7, 8, 8, 8, 9, 9, 0, 27, 38, 42, 22, 24, 25, 26],
+  summer: [12, 5, 10, 10, 11, 11, 11, 13, 13, 13, 0, 27, 38, 43, 23, 24, 25, 26],
+  autumn: [2, 3, 3, 14, 14, 15, 15, 16, 16, 17, 0, 27, 38, 44, 22, 24, 25, 26],
+  winter: [18, 19, 19, 20, 20, 20, 21, 0, 27, 38, 39, 40, 40, 45, 22, 23, 24, 25],
 }
 export const count = (ids: number[], id: number) => ids.filter((c) => c === id).length
 export function deckStats(deck: number[]) {
@@ -153,26 +172,33 @@ export function recommend(s: Season, owned: number[]) {
   const a = [...starters[s]]
   const upgrades: Record<Season, [number, number[]][]> = {
     spring: [
-      [30, [41]],
+      [30, [9]],
       [31, [6, 6]],
+      [46, [8, 8, 8]],
     ],
     summer: [
-      [32, [39]],
+      [32, [5]],
       [33, [13, 13, 13]],
+      [47, [27]],
     ],
     autumn: [
-      [34, [39]],
+      [34, [16]],
       [35, [16]],
+      [48, [3]],
     ],
     winter: [
-      [36, [41]],
+      [36, [19]],
       [37, [39]],
+      [49, [40, 40]],
     ],
   }
-  for (const [id, replace] of [...upgrades[s], [28, [38]], [4, [0]], [29, [39, 41, 19, 9, 16, 5]]] as [
-    number,
-    number[],
-  ][]) {
+  for (const [id, replace] of [
+    ...upgrades[s],
+    [guardians[s], [38]],
+    [28, [38, 9, 5, 3, 19]],
+    [4, [0]],
+    [29, [39, 19, 9, 16, 5, 3, 7]],
+  ] as [number, number[]][]) {
     if (!owned.includes(id)) continue
     for (const old of replace) {
       if (!a.includes(old)) continue
@@ -193,7 +219,7 @@ export function shuffle<T>(a: T[]): T[] {
   return b
 }
 export function prize(owned: number[], rival: Season) {
-  const pool = cards.filter((c) => !owned.includes(c.id))
+  const pool = cards.filter((c) => c.rare && !isGuardian(c.id) && !owned.includes(c.id))
   const pick = (g: Group) => shuffle(pool.filter((c) => c.group === g))
   const rest = shuffle(pool.filter((c) => c.group !== 'neutral' && c.group !== rival))
   return [...pick(rival), ...pick('neutral'), ...rest]
@@ -208,6 +234,13 @@ export type Profile = {
   draws: number
   season: Season
   mute: boolean
+  musicVolume: number
+  effects: boolean
+  stamps: Record<Season, Season[]>
+  streak: number
+  bestStreak: number
+  bestScore: number
+  title: string
 }
 export const fresh = (): Profile => ({
   owned: cards.filter((c) => !c.rare).map((c) => c.id),
@@ -217,18 +250,30 @@ export const fresh = (): Profile => ({
   draws: 0,
   season: 'spring',
   mute: false,
+  musicVolume: 30,
+  effects: true,
+  stamps: { spring: [], summer: [], autumn: [], winter: [] },
+  streak: 0,
+  bestStreak: 0,
+  bestScore: 0,
+  title: '',
 })
 export const saveKey = 'hana-no-jin-v1'
+export function restoreProfile(p: Profile): Profile {
+  const base = fresh()
+  if (!p || !seasons.includes(p.season) || !Array.isArray(p.owned)) return base
+  // Old saves keep their exact decks and receive every newly available starter.
+  const owned = [...new Set([...p.owned.filter((id) => Number.isInteger(id) && cards[id]), ...base.owned])]
+  if (!seasons.every((s) => Array.isArray(p.decks?.[s]) && !deckError(p.decks[s], s, owned))) return base
+  const stamps = base.stamps
+  for (const s of seasons) {
+    if (Array.isArray(p.stamps?.[s])) stamps[s] = seasons.filter((t) => p.stamps[s].includes(t))
+  }
+  return { ...base, ...p, owned, stamps }
+}
 export function loadProfile(): Profile {
   try {
-    const p = JSON.parse(localStorage.getItem(saveKey) || 'null') as Profile
-    if (
-      p &&
-      seasons.includes(p.season) &&
-      Array.isArray(p.owned) &&
-      seasons.every((s) => !deckError(p.decks[s], s, p.owned))
-    )
-      return p
+    return restoreProfile(JSON.parse(localStorage.getItem(saveKey) || 'null'))
   } catch {
     /* ブラウザの保存が無効な場合もプレイを許可 */
   }

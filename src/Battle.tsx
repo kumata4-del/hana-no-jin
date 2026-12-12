@@ -10,7 +10,8 @@ import {
   Sun,
   Trophy,
 } from 'lucide-react'
-import { art, cards, factions, rows, skills, type Row } from './cards'
+import { art, cards, factions, guardians, rows, skills, type Row } from './cards'
+import type { Report } from './progress'
 import {
   cpuMove,
   deal,
@@ -35,12 +36,12 @@ import './battle.css'
 type Props = {
   game: Game
   update: (g: Game) => void
-  rewards: number[]
+  report: Report | null
   rematch: () => void
-  go: (page: 'deck' | 'home') => void
+  go: (page: 'deck' | 'home' | 'journey') => void
   paused: boolean
 }
-type Inspect = 'leader' | 'log' | { unit: Piece; hand?: boolean; points?: number }
+type Inspect = 'leader' | 'log' | { unit: Piece; hand?: boolean; points?: number; row?: Row }
 
 function Deal({ g, begin }: { g: Game; begin: (ids: number[]) => void }) {
   const [ids, choose] = useState<number[]>([])
@@ -186,10 +187,11 @@ function Reveal({ rewards }: { rewards: number[] }) {
     </div>
   )
 }
-function End({ game: g, rewards, rematch, go, update }: Props) {
+function End({ game: g, report, rematch, go, update }: Props) {
   const over = g.phase === 'over',
     result = over ? g.outcome : g.roundWinner
   const [a, b] = g.players
+  const guardian = guardians[a.s]
   useEffect(() => {
     sound(result === 0 ? 'win' : 'drum')
   }, [result])
@@ -220,21 +222,38 @@ function End({ game: g, rewards, rematch, go, update }: Props) {
       </p>
       {over ? (
         <>
-          {result === 0 &&
-            (rewards.length ? (
+          {report?.newStamp && (
+            <div className="earned-stamp">
+              <b>勝</b> {factionName(a.s)}　対 {factions[b.s].name}　{report.stamps} / 4
+            </div>
+          )}
+          {report && report.newTitles.length > 0 && (
+            <div className="earned-title">称号獲得　{report.newTitles.join('・')}</div>
+          )}
+          {report &&
+            result === 0 &&
+            (report.rewards.length ? (
               <>
                 <h3>
-                  <Trophy /> 新しい札を獲得
+                  <Trophy />{' '}
+                  {report.rewards.includes(guardian)
+                    ? '四神札「' + cards[guardian].name + '」獲得'
+                    : '新しい札を獲得'}
                 </h3>
-                <Reveal rewards={rewards} />
+                <Reveal rewards={report.rewards} />
               </>
             ) : (
-              <p>全種類の札を所持しています。</p>
+              <p>
+                {report.complete ? '全種類の札を所持しています。' : '残る札は「四季巡り」で獲得できます。'}
+              </p>
             ))}
           <Action red onClick={rematch}>
             再戦する
           </Action>
           <div className="result-links">
+            <button className="text-btn" onClick={() => go('journey')}>
+              四季巡り
+            </button>
             <button className="text-btn" onClick={() => go('deck')}>
               デッキ編成
             </button>
@@ -304,6 +323,7 @@ export default function Battle(props: Props) {
           onClick={() => act(chief ? { kind: 'leader', row } : options.find((m) => m.row === row)!)}
         >
           {chief && p.s === 'winter' ? weatherName(row) : row + 'の列'}
+          {selected && card?.skill === '風' && ' ＋' + value(g, 0, row, selected.unit)}
         </button>
       ))}
     </div>
@@ -315,7 +335,7 @@ export default function Battle(props: Props) {
         <Mon />
         <b>{mine ? 'あなたの番' : p.passed ? 'パス中' : '相手の番'}</b>
       </div>
-      <Playfield g={g} onView={(u) => inspect({ unit: u, points: u.points })}>
+      <Playfield g={g} onView={(u) => inspect({ unit: u, points: u.points, row: u.row })}>
         <ScorePanel g={g} side={1} />
         <ScorePanel g={g} side={0} />
         <Conditions g={g} log={() => inspect('log')} />
@@ -406,11 +426,12 @@ export default function Battle(props: Props) {
           <Details
             id={card.id}
             points={selected.points}
+            row={selected.row}
             action={
               selected.hand &&
               mine &&
               card.skill !== '替' &&
-              (card.skill === '酒' ? (
+              (card.skill === '酒' || card.skill === '風' ? (
                 rowActions(false)
               ) : (
                 <Action red onClick={() => act(options[0])}>

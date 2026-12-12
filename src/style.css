@@ -540,12 +540,27 @@ h1 img {
 }
 .choice-art b,
 .cpu-select button {
+  position: relative;
   display: grid;
   place-items: center;
   border-radius: 50%;
   border: 3px double #ffdf98;
   color: var(--paper);
   background: var(--c);
+}
+.cpu-select button i {
+  position: absolute;
+  top: -0.45em;
+  right: -0.45em;
+  background: #a02f14;
+  border: 1px solid #ffe9ae;
+  border-radius: 50%;
+  display: grid;
+  padding: 0.1em;
+  font-size: 0.55em;
+}
+.cpu-select button i svg {
+  stroke-width: 3;
 }
 .choice-art b {
   font-size: min(3vw, 5vh);
@@ -694,6 +709,15 @@ h1 img {
 .setting .pill {
   --nav: 38px;
 }
+.music input {
+  width: 47%;
+  accent-color: var(--red);
+  cursor: pointer;
+}
+.music output {
+  min-width: 3.2em;
+  text-align: right;
+}
 .text-btn {
   display: inline-flex;
   align-items: center;
@@ -747,6 +771,9 @@ h1 img {
 }
 .k役 {
   --skill: #207568;
+}
+.k風 {
+  --skill: #246689;
 }
 .k酒,
 .k晴 {

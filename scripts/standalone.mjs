@@ -16,6 +16,7 @@ const data = async (file, mime) =>
   'data:' + mime + ';base64,' + (await readFile('public' + file)).toString('base64')
 for (const [dir, ext, mime] of [
   ['art', '.webp', 'image/webp'],
+  ['music', '.mp3', 'audio/mpeg'],
   ['models', '.glb', 'model/gltf-binary'],
 ]) {
   for (const name of await readdir('public/assets/' + dir)) {
