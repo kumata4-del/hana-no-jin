@@ -14,9 +14,7 @@ import { art, cards, factions, rows, skills, type Row } from './cards'
 import {
   cpuMove,
   deal,
-  isUnit,
   kan,
-  koiPoints,
   moves,
   nextRound,
   play,
@@ -112,13 +110,6 @@ function ScorePanel({ g, side }: { g: Game; side: Side }) {
         <span>{p.passed ? 'パス' : side ? 'CPU' : 'あなた'}</span>
         <strong>{score(g, side)}</strong>
       </div>
-      {p.koi !== 'ready' && p.koi !== 'miss' && (
-        <span className={'koi-tag ' + p.koi}>
-          {p.koi === 'pending'
-            ? 'こいこい中'
-            : (p.koi === 'agari' ? 'あがり' : 'こいこい') + ' ＋' + koiPoints(p)}
-        </span>
-      )}
       <div className="counts">
         <span title="手札">
           <GalleryVerticalEnd />
@@ -135,39 +126,6 @@ function ScorePanel({ g, side }: { g: Game; side: Side }) {
         ))}
       </div>
     </div>
-  )
-}
-
-function KoiChoice({ g, act }: { g: Game; act: (m: Move) => void }) {
-  const units = g.players[0].hand.filter(isUnit)
-  return (
-    <Modal title="地と天が揃いました" cls="koi-choice">
-      <div className="koi-tally">
-        あなた <b>{score(g, 0)}</b> 対 <b>{score(g, 1)}</b> CPU
-      </div>
-      <p>
-        {units.length
-          ? '手札の戦力札はあと' + units.length + '枚です。'
-          : '手札に戦力札がないため、あがりを選べます。'}
-      </p>
-      <div className="koi-buttons">
-        <button aria-label="あがり" onClick={() => act({ kind: 'agari' })}>
-          <span>あがり</span>
-          <b>＋2</b>
-          <small>今すぐ加点</small>
-        </button>
-        <button aria-label="こいこい" disabled={!units.length} onClick={() => act({ kind: 'koikoi' })}>
-          <span>こいこい</span>
-          <b>＋5</b>
-          <small>
-            次の自分の番に
-            <br />
-            戦力札を1枚出す
-          </small>
-        </button>
-      </div>
-      <small>こいこいの次にパス・特殊札・天候札・大将札を選ぶと加点はありません。</small>
-    </Modal>
   )
 }
 
@@ -304,8 +262,7 @@ export default function Battle(props: Props) {
   const [over, focus] = useState<number | null>(null)
   const [p] = g.players
   const leader = factions[p.s]
-  const mine = g.turn === 0 && g.phase === 'play' && !p.passed && g.afterChoice === undefined
-  const pending = mine && p.koi === 'pending'
+  const mine = g.turn === 0 && g.phase === 'play' && !p.passed
   const active = p.hand.find((u) => u.uid === over)
   const act = (m: Move) => {
     inspect(null)
@@ -327,10 +284,6 @@ export default function Battle(props: Props) {
     }
     if (m.move.kind === 'pass') {
       sound('pass')
-      return
-    }
-    if (m.move.kind === 'koikoi' || m.move.kind === 'agari') {
-      sound(m.move.kind === 'koikoi' ? 'koi' : 'turn')
       return
     }
     if (m.move.kind === 'leader') sound('drum')
@@ -360,19 +313,7 @@ export default function Battle(props: Props) {
       <div className="turn">
         <span>第{kan[g.round]}局</span>
         <Mon />
-        <b>
-          {g.afterChoice !== undefined
-            ? g.turn === 0
-              ? '選択中'
-              : '相手が選択中'
-            : pending
-              ? '戦力札で＋5'
-              : mine
-                ? 'あなたの番'
-                : p.passed
-                  ? 'パス中'
-                  : '相手の番'}
-        </b>
+        <b>{mine ? 'あなたの番' : p.passed ? 'パス中' : '相手の番'}</b>
       </div>
       <Playfield g={g} onView={(u) => inspect({ unit: u, points: u.points })}>
         <ScorePanel g={g} side={1} />
@@ -402,7 +343,6 @@ export default function Battle(props: Props) {
           {p.hand.map((unit, i) => (
             <button
               key={unit.uid}
-              className={pending && isUnit(unit) ? 'koi-unit' : ''}
               aria-label={'手札 ' + cards[unit.id].name}
               style={vars({ '--offset': i - (p.hand.length - 1) / 2 })}
               onMouseEnter={() => focus(unit.uid)}
@@ -420,20 +360,15 @@ export default function Battle(props: Props) {
           {p.hand.length === 0 && <p>手札はありません</p>}
         </div>
         <Action className="pass" disabled={!mine} onClick={() => act({ kind: 'pass' })} red>
-          {p.passed ? 'パス中' : pending ? 'パス（＋0）' : 'パス'}
+          {p.passed ? 'パス中' : 'パス'}
         </Action>
       </div>
       {active && <div className="hover-tip">{skills[cards[active.id].skill]}</div>}
       {last && (
-        <div
-          className={'announce ' + (last.move.kind === 'koikoi' ? 'koi-call' : '')}
-          key={g.sequence}
-          role="status"
-        >
+        <div className="announce" key={g.sequence} role="status">
           {who[last.side]}　{last.label}
         </div>
       )}
-      {g.afterChoice !== undefined && g.turn === 0 && <KoiChoice g={g} act={act} />}
       {view === 'log' && (
         <Modal title="対局ログ" onClose={close}>
           <div className="log scroll">
@@ -449,7 +384,6 @@ export default function Battle(props: Props) {
       {view === 'leader' && (
         <Modal title="大将札" onClose={close}>
           <h3>{leader.lead}</h3>
-          {pending && <p className="warn">大将札を使うと、こいこいの加点はありません。</p>}
           <p>
             {leader.effect} <br />
             試合中、一度だけ使用できます。
@@ -469,13 +403,6 @@ export default function Battle(props: Props) {
       )}
       {selected && card && (
         <Modal title={selected.hand ? '手札' : '場の札'} onClose={close}>
-          {pending && selected.hand && (
-            <p className="warn">
-              {isUnit(selected.unit)
-                ? 'この札でこいこい成功 ＋5'
-                : 'この札を使うと、こいこいの加点はありません。'}
-            </p>
-          )}
           <Details
             id={card.id}
             points={selected.points}

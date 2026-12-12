@@ -2,37 +2,17 @@ import { cards, rows, factions, starters, shuffle, type Row, type Season, type S
 
 export type Side = 0 | 1
 export type Piece = { id: number; uid: number }
-type Koi = 'ready' | 'pending' | 'agari' | 'success' | 'miss'
-export const koiPoints = (p: Player) => (p.koi === 'agari' ? 2 : p.koi === 'success' ? 5 : 0)
-export const isUnit = (piece: Piece) => !!cards[piece.id].row
 const lane = () => ({ units: [] as Piece[], boost: 0, doubled: false })
 function player(s: Season, deck: number[], side: Side) {
   const pile = shuffle(deck).map((id, i) => ({ id, uid: side * 100 + i }))
-  return {
-    s,
-    hand: pile.splice(0, 8),
-    pile,
-    地: lane(),
-    天: lane(),
-    wins: 0,
-    used: false,
-    passed: false,
-    koi: 'ready' as Koi,
-  }
+  return { s, hand: pile.splice(0, 8), pile, 地: lane(), 天: lane(), wins: 0, used: false, passed: false }
 }
 export type Player = ReturnType<typeof player>
-export type Move = {
-  kind: 'pass' | 'leader' | 'card' | 'agari' | 'koikoi'
-  uid?: number
-  row?: Row
-  target?: number
-}
+export type Move = { kind: 'pass' | 'leader' | 'card'; uid?: number; row?: Row; target?: number }
 export type Game = {
   players: [Player, Player]
   round: number
   turn: Side
-  // Choosing a bonus is free. Resume the normal turn order after the decision.
-  afterChoice?: Side
   weather: Record<Row, boolean>
   phase: 'deal' | 'play' | 'between' | 'over'
   outcome: Side | 'tie' | null
@@ -96,18 +76,12 @@ export function value(g: Game, side: Side, row: Row, c: Piece) {
 export function subtotal(g: Game, side: Side, row: Row) {
   return g.players[side][row].units.reduce((n, u) => n + value(g, side, row, u), 0)
 }
-export const score = (g: Game, side: Side) =>
-  subtotal(g, side, '地') + subtotal(g, side, '天') + koiPoints(g.players[side])
+export const score = (g: Game, side: Side) => subtotal(g, side, '地') + subtotal(g, side, '天')
 export const recoverable = (c: Piece) => !['光', '客'].includes(cards[c.id].skill)
 export function moves(g: Game) {
   const p = g.players[g.turn],
     list: Move[] = []
   if (g.phase !== 'play' || p.passed || g.peek.length) return list
-  if (g.afterChoice !== undefined) {
-    list.push({ kind: 'agari' })
-    if (p.hand.some(isUnit)) list.push({ kind: 'koikoi' })
-    return list
-  }
   for (const c of p.hand) {
     const base: Move = { kind: 'card', uid: c.uid }
     const skill = cards[c.id].skill
@@ -157,7 +131,6 @@ export function nextRound(game: Game) {
     p.地 = lane()
     p.天 = lane()
     p.passed = false
-    p.koi = 'ready'
   }
   g.weather = { 地: false, 天: false }
   delete g.last
@@ -177,13 +150,7 @@ function apply(game: Game, m: Move, simulate = false) {
   let label = '',
     id: number | undefined
   const r = m.row!
-  const choosing = m.kind === 'agari' || m.kind === 'koikoi'
-  if (choosing) {
-    p.koi = m.kind === 'agari' ? 'agari' : 'pending'
-    label = m.kind === 'agari' ? 'あがり ＋2' : 'こいこい！'
-    g.turn = g.afterChoice!
-    delete g.afterChoice
-  } else if (m.kind === 'pass') {
+  if (m.kind === 'pass') {
     p.passed = true
     label = 'パス'
   } else if (m.kind === 'leader') {
@@ -247,25 +214,11 @@ function apply(game: Game, m: Move, simulate = false) {
         label += '（' + c.row + '）'
     }
   }
-  if (!choosing && p.koi === 'pending') {
-    p.koi = id !== undefined && cards[id].row ? 'success' : 'miss'
-    label += p.koi === 'success' ? '　こいこい成功 ＋5' : '　こいこい不成立 ＋0'
-  }
   g.sequence++
   g.last = { move: m, side: s, label, id }
   g.log.push(who[s] + '　' + label)
-  if (choosing) return g
   if (p.passed && q.passed) finishRound(g)
   else if (!q.passed) g.turn = t
-  if (id !== undefined && cards[id].row) {
-    // A guest may complete the receiving side's two rows.
-    const owner = cards[id].skill === '客' ? t : s
-    const field = g.players[owner]
-    if (!field.passed && field.koi === 'ready' && field.地.units.length && field.天.units.length) {
-      g.afterChoice = g.turn
-      g.turn = owner
-    }
-  }
   return g
 }
 export function play(game: Game, move: Move) {
@@ -283,11 +236,6 @@ export function cpuMove(g: Game): Move {
     diff = score(g, 1) - score(g, 0)
   const late = q.wins === 1,
     spare = p.hand.length - q.hand.length
-  if (g.afterChoice !== undefined) {
-    const canContinue = p.hand.some((u) => isUnit(u) && cards[u.id].skill !== '客')
-    const conserve = q.passed ? diff + 2 > 0 : diff >= 6 || (!late && p.hand.length <= 2 && diff >= 0)
-    return { kind: canContinue && !conserve ? 'koikoi' : 'agari' }
-  }
   if (q.passed && diff > 0) return pass
   const options = moves(g)
     .filter((m) => m.kind !== 'pass')
@@ -296,8 +244,7 @@ export function cpuMove(g: Game): Move {
       const card = c && cards[c.id]
       const skill: Skill | undefined = card?.skill
       const sim = apply(g, m, true)
-      const guaranteed = sim.afterChoice === undefined ? 0 : sim.turn === 1 ? 2 : -2
-      const gain = score(sim, 1) - score(sim, 0) - diff + guaranteed
+      const gain = score(sim, 1) - score(sim, 0) - diff
       const draw = skill === '客' || (m.kind === 'leader' && p.s === 'autumn')
       const pair = skill === '役' && p.hand.some((u) => u.uid !== c!.uid && u.id === c!.id)
       let utility = gain
