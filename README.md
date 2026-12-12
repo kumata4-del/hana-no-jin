@@ -20,21 +20,26 @@
 
 ## Angelo / Blender から3Dモデルを差し替える
 
+Angelo MCP で制作した8点を収録しています。[編集用の一括GLB](./artwork/HanaNoJin.glb) は部品ごとにオブジェクトを分けた原本です。Angelo または Blender から glTF 2.0 としてインポートできます。ゲームは下表の軽量版を使います。
+
 1. メートル単位で作成し、変換を適用して原点を形状の中央に置きます。Blender 上では Z が上、手前は −Y。glTF 標準の **+Y が上、+Z が手前、+X が右** となる設定で、画像を埋め込んだ自己完結型の GLB として書き出します。圧縮拡張や外部参照が不要な静的メッシュを推奨します。
 2. 下表のファイル名で [public/assets/models/](./public/assets/models/) に置き、開発版を再読み込みして対局します。未配置・不正な形式・読み込み失敗時には自動生成モデルが残ります。小画面の簡略レイアウトでは周辺の盃・季節飾りを省き、勝ち星を平面表示します。
 3. 微調整は [src/assetConfig.ts](./src/assetConfig.ts) で指定できます。例として `sake_cup: { ...slot('sake_cup'), scale: 0.9, yaw: 15, lift: 0.02 }` は幅を90%に、Y軸回りに15度回転し、基準幅の2%だけ持ち上げます。単体版は `npm run standalone`、配信用は `npm run build` で再生成します。
 
 | ファイル名 | 用途 | 推奨寸法 |
 | --- | --- | --- |
-| board_frame.glb | 盤の外枠 | 幅1.6 m × 奥行1 m × 厚さ0.055 m。上面の中央96% × 94%は盤面用に空ける |
-| gem_token.glb | 勝ち星 | 直径0.04 m |
-| sake_cup.glb | 盃 | 直径0.11 m |
-| season_prop_spring.glb | 春飾り | 幅0.08 m |
-| season_prop_summer.glb | 夏飾り | 幅0.08 m |
-| season_prop_autumn.glb | 秋飾り | 幅0.08 m |
-| season_prop_winter.glb | 冬飾り | 幅0.08 m |
+| board_frame.glb | 漆と金の盤枠 | 幅1.6 m × 奥行1 m × 厚さ0.057 m。中央の幅94%・奥行93%の部分は上端から5 mm以上下げる |
+| card_body.glb | 朱の側面と金の芯を持つ札 | 幅54 mm × 奥行82 mm × 厚さ4 mm。上面は平坦にする。絵柄と戦力はゲーム側で重ねる |
+| gem_token.glb | 金の八芒星をあしらった勝ち星 | 直径40 mm |
+| sake_cup.glb | 桜を浮かべた朱塗りの盃 | 直径110 mm |
+| season_prop_spring.glb | 桜 | 幅73 mm |
+| season_prop_summer.glb | 日の丸の扇 | 幅85 mm |
+| season_prop_autumn.glb | 金の葉脈の紅葉 | 幅75 mm |
+| season_prop_winter.glb | 雪の結晶 | 幅76 mm |
 
-自動で外接ボックスを中央に合わせます。外枠は画面に合わせて3軸を別々に調整し、小物は幅を基準に縦横比を保ちます。WebGL 2 が利用できない場合は簡易盤面で対局できます。
+自動で外接ボックスを中央に合わせます。外枠と札本体は画面に合わせて3軸を別々に調整し、小物は幅を基準に縦横比を保ちます。WebGL 2 が利用できない場合は簡易盤面で対局できます。
+
+一括GLBから作り直す場合は `npm run models` を使います。原本の `Jin_Frame_`、`Jin_Card_`、`Jin_Gem_`、`Jin_Cup_`、`Jin_Spring_` などの接頭辞を保って書き出してください。[変換スクリプト](./scripts/pack-models.mjs) はこの原本専用で、無地の材質を頂点色に変換し、同じ質感の部品をまとめます。**8ファイルを上書きするため、個別に差し替えた場合は実行不要です。**
 
 ## 開発・テスト
 
@@ -47,12 +52,14 @@ npm ci
 npm run dev
 npm test
 npm run build
+npm run check:models
 npm run check:play
 npm run standalone
 ```
 
 - `npm run build` で型チェック後、配信用ファイルを `dist/` に出力します。Web サーバーのルートに配置します。
 - `npm test` ではルール・CPU・報酬・編成制限と全16通りの組み合わせを検証します。
-- `npm run check:play` はビルド後に Chrome と Playwright で独立したテスト用ブラウザを起動します。固定シャッフルで勝利から報酬、編集、再読み込み、再戦、リセットを検証し、画面を `tmp/` に記録します。未配置の場合のみ配布フォルダの盃スロットに一時的な GLB を使います。元のモデルは変更しません。
+- `npm run check:models` は四季の対局で8種類のGLBと縦画面を確認します。
+- `npm run check:play` はビルド後に Chrome と Playwright で独立したテスト用ブラウザを起動します。固定シャッフルで勝利から報酬、編集、再読み込み、再戦、リセットを検証し、画面を `tmp/` に記録します。再戦時はブラウザ内で盃のファイルがない状態を再現し、自動生成モデルでプレイできることも確認します。
 - カード定義は [src/cards.ts](./src/cards.ts)、対局処理は [src/game.ts](./src/game.ts)、盤面は [src/board.ts](./src/board.ts) にあります。
 - 内蔵の image_gen で生成した原画と札絵は [public/assets/art/](./public/assets/art/) に格納しています。[生成プロンプト一覧](./docs/art.md)・[ライブラリのライセンス](./public/THIRD-PARTY.txt)・[フォントのライセンス](./public/Noto-Serif-JP-LICENSE.txt)

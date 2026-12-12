@@ -2,59 +2,12 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
-import { mkdir, writeFile, unlink, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 
-// A tiny valid GLB for the replaceable prop slot (flat-shaded octahedron).
-function sample() {
-  const positions = [
-    [1, 0, 0],
-    [0, 0, 1],
-    [-1, 0, 0],
-    [0, 0, -1],
-  ]
-  const bytes = Buffer.from(
-    new Float32Array(
-      positions.flatMap((a, i) => {
-        const b = positions[(i + 1) % 4]
-        return [0, 1, 0, ...b, ...a, 0, -1, 0, ...a, ...b]
-      })
-    ).buffer
-  )
-  const json = JSON.stringify({
-    asset: { version: '2.0' },
-    scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
-    accessors: [
-      { bufferView: 0, componentType: 5126, count: 24, type: 'VEC3', min: [-1, -1, -1], max: [1, 1, 1] },
-    ],
-    bufferViews: [{ buffer: 0, byteLength: bytes.length }],
-    buffers: [{ byteLength: bytes.length }],
-  })
-  const doc = Buffer.from(json.padEnd(Math.ceil(json.length / 4) * 4))
-  const ints = (...v) => Buffer.from(new Uint32Array(v).buffer)
-  return Buffer.concat([
-    ints(0x46546c67, 2, doc.length + bytes.length + 28, doc.length, 0x4e4f534a),
-    doc,
-    ints(bytes.length, 0x004e4942),
-    bytes,
-  ])
-}
-const path = 'dist/assets/models/sake_cup.glb'
-const temp = sample()
-let placed = false,
-  browser
+let browser
 const server = await preview({ preview: { host: '127.0.0.1', port: 4317, strictPort: false } })
 try {
   await mkdir('tmp', { recursive: true })
-  await mkdir('dist/assets/models', { recursive: true })
-  try {
-    await writeFile(path, temp, { flag: 'wx' })
-    placed = true
-  } catch (e) {
-    if (e.code !== 'EEXIST') throw e
-  }
   browser = await chromium.launch({
     channel: process.env.BROWSER || 'chrome',
     args: ['--enable-unsafe-swiftshader'],
@@ -92,9 +45,12 @@ try {
     document.querySelector('.selection .action').click()
   })
   await click('この手札で開始')
-  await p.waitForSelector('canvas[data-sake_cup=glb]')
+  await p.waitForSelector(
+    'canvas[data-sake_cup=glb][data-board_frame=glb][data-gem_token=glb][data-season_prop_spring=glb]'
+  )
   assert.equal(await p.locator('.arena.flat').count(), 0)
   await use('狐の客')
+  await p.waitForSelector('canvas[data-card_body=glb]')
   for (let i = 0; i < 3; i++) await use('花うさぎ')
   await btn('大将札 桜吹雪').click()
   await click('発動する')
@@ -130,10 +86,11 @@ try {
   assert.deepEqual((await save()).decks.spring, deck)
   await click('対局開始')
   await btn('春のCPU').click()
-  if (placed && temp.equals(await readFile(path))) {
-    await unlink(path)
-    placed = false
-  }
+  // Simulate a missing prop without changing the game files.
+  await p.route('**/assets/models/sake_cup.glb', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' })
+  )
+
   await click('対局へ')
   await p.locator('.deal-hand button').first().click()
   await click('1枚交換して開始')
@@ -153,5 +110,4 @@ try {
 } finally {
   await browser?.close()
   await server.close()
-  if (placed && temp.equals(await readFile(path))) await unlink(path)
 }

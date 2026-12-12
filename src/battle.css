@@ -369,6 +369,9 @@
   background: #cf3514;
   border-color: gold;
 }
+canvas[data-gem_token='glb'] ~ .score-box .pips i.won {
+  visibility: hidden;
+}
 .forecast,
 .recent {
   right: var(--offset-x);

@@ -5,7 +5,7 @@ import { type Row } from './cards'
 import { disposeTree, fit, frame, loadAsset, ornament, solid, token, cup, finish } from './models'
 import { fieldPaint, piecePaint, woodPaint } from './paints'
 import { Weather } from './weather'
-import type { Slot } from './assetConfig'
+import { assetConfig, type Slot } from './assetConfig'
 
 export const lanes: [Side, Row][] = [
   [1, '天'],
@@ -50,6 +50,7 @@ export function layout(g: Game, ratio: number, compact: boolean) {
 type Item = {
   base: number
   body: T.Group
+  stock: T.Group
   face: T.MeshBasicMaterial
   points: number
   pos: Position
@@ -98,6 +99,10 @@ export function createBoard(canvas: HTMLCanvasElement, compact: boolean, season:
   sun.shadow.radius = 5
   sun.shadow.intensity = 0.8
   scene.add(sun)
+  const fill = new T.DirectionalLight(0xffe8bd, 0.68)
+  fill.position.set(390, 460, 550)
+  scene.add(fill)
+  for (const name of Object.keys(assetConfig)) delete canvas.dataset[name]
   const width = world * (compact ? 0.99 : 0.65)
   let alive = true,
     dirty = true,
@@ -117,6 +122,10 @@ export function createBoard(canvas: HTMLCanvasElement, compact: boolean, season:
   wood.map = woodPaint()
   solid(scene, new T.BoxGeometry(world + 20, 20, 1280), wood).position.y = -68
   const assets = new Map<Slot, Promise<T.Group<T.Object3DEventMap> | undefined>>()
+  function getModel(name: Slot) {
+    if (!assets.has(name)) assets.set(name, loadAsset(name))
+    return assets.get(name)!
+  }
   const slot = (
     name: Slot,
     fallback: () => T.Group,
@@ -130,10 +139,17 @@ export function createBoard(canvas: HTMLCanvasElement, compact: boolean, season:
     const root = new T.Group()
     root.position.set(x, y, z)
     scene.add(root)
-    const attach = (obj: T.Object3D) => root.add(fit(obj, name, width, height, depth))
+    const attach = (obj: T.Object3D) => {
+      const fitted = fit(obj, name, width, height, depth)
+      if (!height) {
+        // Rest the base of each prop on the tabletop, regardless of its profile.
+        const size = new T.Box3().setFromObject(fitted).getSize(new T.Vector3())
+        root.position.y = -58 + size.y / 2
+      }
+      root.add(fitted)
+    }
     attach(fallback())
-    if (!assets.has(name)) assets.set(name, loadAsset(name))
-    void assets.get(name)!.then((model) => {
+    void getModel(name).then((model) => {
       if (!model || !alive) return
       const old = root.children[0]
       try {
@@ -148,28 +164,52 @@ export function createBoard(canvas: HTMLCanvasElement, compact: boolean, season:
     })
     return root
   }
-  slot('board_frame', frame, 0, -30, 0, width, 56, 988 / cos)
+  slot('board_frame', frame, 0, -25, 0, compact ? width : world * 0.663, 56, 984 / cos)
   const mat = finish(0xffffff, 0.04, 0.61)
   mat.map = fieldPaint()
-  const field = solid(scene, new T.PlaneGeometry(width * 0.96, 928 / cos), mat)
+  const field = solid(scene, new T.PlaneGeometry(width * (compact ? 0.946 : 0.96), 916 / cos), mat)
   field.rotation.x = -Math.PI / 2
   field.castShadow = false
   const gems: T.Group[][] = [[], []]
   if (!compact) {
-    slot('sake_cup', cup, 0.399 * world, -26, zAt(0.516, -30), 113)
-    slot(season, () => ornament(season), 0.45 * world, -36, zAt(0.555, -36), 78).rotation.y = -0.34
+    slot('sake_cup', cup, 0.38 * world, -26, zAt(0.48, -17), Math.min(172, 0.071 * world))
+    slot(
+      season,
+      () => ornament(season),
+      0.45 * world,
+      -36,
+      zAt(0.54, -36),
+      Math.min(140, 0.057 * world)
+    ).rotation.y = -0.23
     for (const side of [0, 1])
       for (const d of [-1, 1]) {
         gems[side].push(
-          slot('gem_token', token, -0.414 * world + d * 31, -37, zAt(side ? 0.43 : 0.93, -37), 42)
+          slot('gem_token', token, -0.414 * world + d * 31, -37, zAt(side ? 0.434 : 0.934, -48), 50)
         )
       }
   }
+  // A single stock model serves all cards. Only their face textures are per piece.
+  const stockModel = getModel('card_body')
   function build(pos: Position, from: Side, animate: boolean) {
     const body = new T.Group()
+    const stock = new T.Group()
+    body.add(stock)
     const edge = finish(0x321b15, 0.13, 0.33)
     const geo = new RoundedBoxGeometry(pos.w, 11, pos.h / cos, 2, 4)
-    solid(body, geo, edge)
+    const fallback = solid(stock, geo, edge)
+    void stockModel.then((model) => {
+      if (!model || !alive || !body.parent) return
+      try {
+        const fitted = fit(model.clone(), 'card_body', pos.w, 11, pos.h / cos)
+        stock.add(fitted)
+        stock.remove(fallback)
+        disposeTree(fallback)
+        canvas.dataset.card_body = 'glb'
+        refresh()
+      } catch {
+        // Invalid bounds leave the rounded procedural card in place.
+      }
+    })
     const face = new T.MeshBasicMaterial({ map: piecePaint(pos.id, pos.points, refresh) })
     const plane = new T.Mesh(new T.PlaneGeometry(pos.w - 1, pos.h / cos - 1), face)
     plane.rotation.x = -Math.PI / 2
@@ -180,6 +220,7 @@ export function createBoard(canvas: HTMLCanvasElement, compact: boolean, season:
       pos,
       base: pos.h,
       body,
+      stock,
       points: pos.points,
       face,
       birth: animate ? performance.now() : -1000,
@@ -196,6 +237,8 @@ export function createBoard(canvas: HTMLCanvasElement, compact: boolean, season:
     for (const [uid, item] of items)
       if (!positions.some((pos) => pos.uid === uid)) {
         scene.remove(item.body)
+        // Geometry and materials of loaded GLBs belong to the board cache.
+        if (item.stock.children[0] instanceof T.Group) item.body.remove(item.stock)
         disposeTree(item.body)
         items.delete(uid)
       }
