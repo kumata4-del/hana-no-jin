@@ -160,6 +160,81 @@ test('rewards never duplicate, prefer opponent faction, stop when complete', () 
   }
   assert.deepEqual(prize(owned, 'summer'), [])
 })
+
+function bothRows() {
+  const g = table('summer')
+  g.players[0].hand = units(38, 7, 8, 22, 25, 26, 27)
+  g.players[1].passed = true
+  return use(use(g, 38), 7)
+}
+test('agari is an immediate +2, never multiplied or repeated after a swap, and resets next round', () => {
+  const decision = bothRows()
+  assert.deepEqual(
+    moves(decision).map((m) => m.kind),
+    ['agari', 'koikoi']
+  )
+  assert.equal(play(decision, pass), decision)
+  let g = play(decision, { kind: 'agari' })
+  assert.equal(score(g, 0), 14)
+  assert.equal(g.turn, 0)
+  g = play(g, { ...leader, row: '地' })
+  assert.equal(score(g, 0), 20)
+  g = use(g, 22)
+  assert.equal(score(g, 0), 9)
+  g = use(g, 26, { target: 0, row: '地' })
+  g = use(g, 38)
+  assert.equal(g.afterChoice, undefined)
+  assert.equal(score(g, 0), 9)
+  g = nextRound(play(g, pass))
+  assert.equal(g.players[0].koi, 'ready')
+  assert.equal(score(g, 0), 0)
+})
+test('koikoi pays once on the next unit and fails on pass, special, weather or leader', () => {
+  const g = play(bothRows(), { kind: 'koikoi' })
+  assert.equal(score(g, 0), 12)
+  const success = use(g, 8)
+  assert.equal(score(success, 0), 21)
+  assert.equal(score(use(success, 27), 0), 21)
+  assert.equal(score(use(g, 27), 0), 17)
+  for (const after of [
+    play(g, pass),
+    use(g, 25, { row: '天' }),
+    use(g, 22),
+    play(g, { ...leader, row: '天' }),
+  ]) {
+    assert.equal(after.players[0].koi, 'miss')
+    assert.equal(score(after, 0), subtotal(after, 0, '地') + subtotal(after, 0, '天'))
+  }
+  assert.equal(use(use(g, 22), 8).players[0].koi, 'miss')
+})
+test('the opponent can act and pass without breaking a koikoi promise', () => {
+  let g = table()
+  g.players[0].hand = units(38, 7, 8)
+  g.players[1].hand = [{ id: 1, uid: 100 }]
+  g = use(use(use(g, 38), 1), 7)
+  assert.equal(g.turn, 0)
+  g = play(g, { kind: 'koikoi' })
+  assert.equal(g.turn, 1)
+  g = play(g, pass)
+  assert.equal(g.players[0].koi, 'pending')
+  assert.equal(score(use(g, 8), 0), 21)
+})
+test('a guest can complete the other side’s rows, but never reopens a passed turn', () => {
+  const g = table()
+  g.players[0].hand = units(27)
+  g.players[1].天.units = [{ id: 7, uid: 100 }]
+  g.players[1].hand = [{ id: 24, uid: 101 }]
+  const decision = use(g, 27)
+  assert.equal(decision.turn, 1)
+  assert.deepEqual(moves(decision), [{ kind: 'agari' }])
+  assert.deepEqual(cpuMove(decision), { kind: 'agari' })
+  const after = play(decision, cpuMove(decision))
+  assert.equal(after.turn, 1)
+  assert.equal(score(after, 1), 12)
+  g.players[1].passed = true
+  assert.equal(use(g, 27).afterChoice, undefined)
+})
+
 test('all 16 matchups terminate and keep unique pieces', () => {
   for (const s of seasons)
     for (const t of seasons)

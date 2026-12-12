@@ -28,9 +28,16 @@ function pluck(hz: number, t = 0) {
   tone(hz * 3.01, 0.26, 0.022, t)
   tone(hz * 5.06, 0.17, 0.011, t)
 }
-export function sound(type: 'tick' | 'card' | 'drum' | 'win' | 'turn' | 'pass' | 'flip') {
+export function sound(type: 'tick' | 'card' | 'drum' | 'win' | 'turn' | 'pass' | 'flip' | 'koi') {
   if (muted || !context) return
   const ctx = context
+  if (type === 'koi') {
+    for (const t of [0, 0.14]) {
+      tone(890, 0.085, 0.13, t, 715)
+      tone(1830, 0.055, 0.065, t, 1720)
+    }
+    pluck(659, 0.24)
+  }
   if (type === 'tick') {
     tone(940, 0.065, 0.038)
     tone(1425, 0.05, 0.024)
